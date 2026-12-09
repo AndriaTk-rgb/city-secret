@@ -1,0 +1,770 @@
+<!DOCTYPE html>
+<html lang="ka">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>ქალაქის საიდუმლო</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Georgian:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: playful, bright city adventure for kids and teens
+   IDEA: a toy-city diorama seen over the shoulder of your own red car
+   PICTURE: the live 3D city itself, HUD kept to the corners
+   COLOUR and TYPE: sky blue, asphalt, signal yellow letters, red hearts; Noto Sans Georgian
+   LAYOUT: hearts top-left, map top-right, prompts bottom-centre, mobile pads in the lower corners */
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#0d1b2a;font-family:'Noto Sans Georgian',system-ui,sans-serif;color:#fff;user-select:none;-webkit-user-select:none;touch-action:none}
+canvas#gl{display:block}
+.hud{position:fixed;top:12px;left:12px;display:flex;flex-direction:column;gap:6px;pointer-events:none;z-index:5}
+.hearts{font-size:34px;line-height:1;letter-spacing:3px;color:#ff3b4f;text-shadow:0 3px 0 #0007}
+.hearts .off{color:#ffffff38}
+.chip{background:#0d1b2ad0;border:2px solid #ffffff30;border-radius:12px;padding:4px 12px;font-weight:700;font-size:15px;width:max-content}
+.chip.cage{border-color:#7fb3ff80}
+.word{display:flex;gap:5px;margin-top:2px}
+.word span{width:32px;height:38px;border-radius:9px;background:#0d1b2ad0;border:2px solid #ffd23f90;display:grid;place-items:center;font-weight:900;font-size:20px;color:#ffd23f}
+.word span.got{background:#ffd23f;color:#1b1b1b;border-color:#ffd23f}
+#heat{display:none}
+#map{position:fixed;top:12px;right:12px;width:170px;height:170px;border-radius:14px;border:3px solid #ffffffb0;z-index:5;pointer-events:none;box-shadow:0 6px 18px #0006}
+#prompt{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#0d1b2ae0;border:2px solid #ffd23f;border-radius:14px;padding:8px 18px;font-weight:700;font-size:16px;z-index:6;pointer-events:none;white-space:nowrap;display:none}
+#toast{position:fixed;top:14%;left:50%;transform:translateX(-50%);background:#ffd23f;color:#1b1b1b;border-radius:16px;padding:10px 22px;font-weight:900;font-size:18px;z-index:7;pointer-events:none;opacity:0;transition:opacity .3s;text-align:center;max-width:90vw;box-shadow:0 6px 0 #0005}
+#flash{position:fixed;inset:0;background:#ff0033;opacity:0;pointer-events:none;transition:opacity .35s;z-index:4}
+#jail{position:fixed;inset:0;display:none;place-items:center;z-index:9;pointer-events:none;background:repeating-linear-gradient(90deg,#0000 0 46px,#1d2633aa 46px 58px)}
+#jail div{background:#0d1b2af0;border:3px solid #7fb3ff;border-radius:20px;padding:20px 34px;text-align:center}
+#jail h2{margin:0 0 6px;font-size:34px;color:#ff5a5a}
+#jail p{margin:0;font-size:20px;font-weight:700}#jail .n{font-size:88px;font-weight:900;color:#ffd23f;line-height:1;margin:8px 0 4px;text-shadow:0 5px 0 #0008}
+.overlay{position:fixed;inset:0;display:none;place-items:center;background:#0d1b2ab8;z-index:20;backdrop-filter:blur(4px);padding:16px}
+.overlay.show{display:grid}
+.panel{background:linear-gradient(#173353,#0d1b2a);border:3px solid #ffd23f;border-radius:24px;padding:24px 26px;width:min(520px,100%);max-height:94vh;overflow:auto;box-shadow:0 14px 0 #0006;text-align:center}
+.panel h1{margin:0;font-size:clamp(30px,6vw,44px);line-height:1.05;color:#ffd23f;text-shadow:0 4px 0 #0008}
+.panel h2{margin:0 0 8px;font-size:30px;color:#ffd23f}
+.panel p{margin:8px 0;font-size:16px;line-height:1.5;color:#dfe8f2}
+.btns{display:flex;flex-direction:column;gap:10px;margin:18px 0 6px}
+button.big{font:900 19px 'Noto Sans Georgian',sans-serif;border:0;border-radius:16px;padding:13px 18px;cursor:pointer;background:#ffd23f;color:#1b1b1b;box-shadow:0 5px 0 #a8860f;min-height:48px}
+button.big:active{transform:translateY(3px);box-shadow:0 2px 0 #a8860f}
+button.big.alt{background:#2f80ed;color:#fff;box-shadow:0 5px 0 #1a4f99}
+button.big.red{background:#ff5a5a;color:#fff;box-shadow:0 5px 0 #a02828}
+button.big small{display:block;font-size:13px;font-weight:700;opacity:.85}
+button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;text-align:left;margin:14px auto 0;font-size:15px;max-width:380px}
+.keys kbd{background:#fff;color:#1b1b1b;border-radius:7px;padding:1px 8px;font:800 14px system-ui;box-shadow:0 3px 0 #9aa;justify-self:start;white-space:nowrap}
+.rules{font-size:14px!important;color:#b9c9da!important}
+#mob{display:none}
+#map{pointer-events:auto;cursor:pointer}
+#map.big,body.mobile #map.big{width:min(86vmin,620px);height:min(86vmin,620px);top:50%;left:50%;right:auto;transform:translate(-50%,-50%);z-index:15;border-width:4px}
+#mapBack{position:fixed;inset:0;background:#0d1b2acc;z-index:14;display:none}
+#mapHint{position:fixed;left:50%;bottom:3%;transform:translateX(-50%);z-index:16;display:none;background:#0d1b2ae0;border:2px solid #ffd23f;border-radius:14px;padding:6px 16px;font-weight:700;font-size:15px;pointer-events:none;white-space:nowrap}
+.swatches{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin:16px 0 4px}
+.sw{aspect-ratio:1;min-height:44px;border-radius:14px;border:3px solid #ffffff55;cursor:pointer;padding:0}
+.sw.sel{border-color:#fff;box-shadow:0 0 0 3px #ffd23f}
+.sw:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.swatches6{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.sw2{aspect-ratio:1;min-height:40px;border-radius:12px;border:3px solid #ffffff55;cursor:pointer;padding:0}
+.sw2.sel{border-color:#fff;box-shadow:0 0 0 3px #ffd23f}
+.sw2:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.prow{margin:12px 0 0;text-align:left}
+.gbtn{pointer-events:auto;cursor:pointer;color:#ffd23f;border-color:#ffd23f;font:700 15px 'Noto Sans Georgian',sans-serif}
+.gbtn:focus-visible{outline:3px solid #fff;outline-offset:3px}
+#gIn{width:100%;margin-top:12px;font:900 24px 'Noto Sans Georgian',sans-serif;text-align:center;padding:12px;border-radius:14px;border:3px solid #ffd23f;background:#0d1b2a;color:#fff;user-select:text;-webkit-user-select:text;touch-action:auto}
+#gIn:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#gIn:disabled{opacity:.5}
+#gMsg{min-height:24px;font-weight:700;color:#ffd23f!important}
+button.big:disabled{opacity:.5;cursor:default}
+.prow b{display:block;color:#ffd23f;margin-bottom:6px;font-size:14px}
+#perPrev{position:relative;width:80px;height:130px;margin:8px auto 4px}
+#perPrev i{position:absolute;display:block}
+#perPrev .ph{left:22px;top:16px;width:36px;height:36px;border-radius:50%;background:var(--skin,#f1c27d)}
+#perPrev .pcap{left:18px;top:8px;width:44px;height:12px;border-radius:6px;background:var(--cap,#ff3b30)}
+#perPrev .pt{left:12px;top:54px;width:56px;height:42px;border-radius:8px;background:var(--shirt,#2f80ed)}
+#perPrev .pl{left:16px;top:96px;width:22px;height:32px;border-radius:0 0 6px 6px;background:var(--pants,#263238)}
+#perPrev .pl2{left:42px;top:96px;width:22px;height:32px;border-radius:0 0 6px 6px;background:var(--pants,#263238)}
+#skinPrev{position:relative;width:150px;height:64px;margin:8px auto 0}
+#skinPrev i{position:absolute;display:block}
+#skinPrev .pb{left:0;right:0;bottom:14px;height:28px;border-radius:10px;background:var(--c,#ff2d2d)}
+#skinPrev .pc{left:36px;width:78px;top:6px;height:26px;border-radius:12px 12px 0 0;background:#223344}
+#skinPrev .pw{bottom:2px;width:24px;height:24px;border-radius:50%;background:#1a1a1a;border:3px solid #556}
+body.mobile #mob{display:block}
+body.mobile #map{width:118px;height:118px;top:64px}
+body.mobile #prompt{bottom:236px;font-size:14px}
+#mobL{position:fixed;left:12px;bottom:12px;display:grid;grid-template-columns:repeat(3,76px);grid-template-rows:repeat(3,66px);gap:6px;z-index:8}
+#mobR{position:fixed;right:12px;bottom:12px;display:flex;flex-direction:column;gap:5px;z-index:8;width:124px}
+#mobT{position:fixed;top:12px;right:12px;display:flex;gap:8px;z-index:8}
+.mb{border-radius:16px;background:#0d1b2ad8;border:2px solid #ffffff66;color:#fff;font:700 13px 'Noto Sans Georgian',sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;touch-action:none;padding:4px;line-height:1.2;text-align:center}
+.mb b{font-size:24px;line-height:1}
+.mb.on{background:#ffd23f;color:#1b1b1b}
+.mb.w{min-height:40px;font-size:11px;border-radius:12px;padding:2px 4px}.mb.w b{font-size:15px}.mb.w.y{min-height:28px;font-size:9px;line-height:1.1;border-radius:9px;padding:2px 3px}
+.mb.y{border-color:#ffd23f}
+.mb.g{border-color:#3dff7a}
+.mb.s{width:auto;padding:8px 14px;min-height:44px}
+@media(max-width:600px){#mobL{grid-template-columns:repeat(3,64px);grid-template-rows:repeat(3,58px)}#mobR{width:108px}.hearts{font-size:28px}.chip{font-size:13px}.word span{width:27px;height:32px;font-size:17px}}
+</style>
+</head>
+<body>
+<div class="hud">
+  <div class="hearts" id="hearts"></div>
+  <div class="chip cage" id="cageChip"></div>
+  <div class="chip cage" id="granChip"></div>
+  <div class="chip" id="lvlChip"></div>
+  <div class="word" id="word"></div>
+  <div class="chip" id="heat"></div>
+</div>
+<canvas id="map" width="340" height="340"></canvas>
+<div id="mapBack"></div>
+<div id="mapHint">რუკა · დასახურად დააჭირე რუკას ან M</div>
+<div id="prompt"></div>
+<div id="toast"></div>
+<div id="flash"></div>
+<div id="jail"><div><h2>გალიაში ხარ!</h2><div class="n" id="jailN">5</div><p id="jailT"></p></div></div>
+
+<div id="mob">
+  <div id="mobL">
+    <button class="mb" data-k="up" style="grid-area:1/2"><b>▲</b>წინ</button>
+    <button class="mb" data-k="left" style="grid-area:2/1"><b>◀</b>მარცხნივ</button>
+    <button class="mb" data-k="right" style="grid-area:2/3"><b>▶</b>მარჯვნივ</button>
+    <button class="mb" data-k="down" style="grid-area:3/2"><b>▼</b>უკან</button>
+  </div>
+  <div id="mobR">
+    <button class="mb w y" data-a="enter">მანქანაში ჩაჯდომა / მანქანიდან გადმოსვლა</button>
+    <button class="mb w g" data-a="climb"><b>⇧</b>ზემოთ ასვლა</button>
+    <button class="mb w" data-a="jump">ხტომა</button>
+  </div>
+  <div id="mobT">
+    <button class="mb s" data-a="pause">პაუზა</button>
+    <button class="mb s" data-a="menu">მენიუ</button>
+  </div>
+</div>
+
+<div class="overlay show" id="menu"><div class="panel">
+  <h1>ქალაქის საიდუმლო</h1>
+  <p>დიდ ქალაქში დამალულია ყვითელი წერილები. ყოველ ლეველზე იპოვე 5 წერილი, ააწყვე საიდუმლო სიტყვა და გადადი შემდეგ, უფრო რთულ ლეველზე.</p>
+  <div id="gBox" style="display:none">
+    <h2 style="font-size:22px;margin:14px 0 6px">გამოიცანი სიტყვა</h2>
+    <div class="word" id="gWord" style="justify-content:center"></div>
+    <input id="gIn" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="12" placeholder="ჩაწერე სიტყვა აქ">
+    <p id="gChances"></p>
+    <p id="gMsg"></p>
+    <button class="big" id="bGuessGo" style="margin-top:4px;width:100%">გამოცნობა</button>
+  </div>
+  <div class="btns">
+    <button class="big" id="bPlay">დაწყება</button>
+    <button class="big alt" id="bMob">MOBIL WAY<small id="mobState">გამორთულია</small></button>
+    <button class="big alt" id="bSkin">სკინის შეცვლა</button>
+    <button class="big alt" id="bPer">ადამიანის შეცვლა</button>
+    <button class="big red" id="bRestart" style="display:none">თავიდან დაწყება</button>
+  </div>
+  <div class="keys">
+    <kbd>↑</kbd><span>წინ</span><kbd>↓</kbd><span>უკან</span>
+    <kbd>←</kbd><span>მარცხნივ</span><kbd>→</kbd><span>მარჯვნივ</span>
+    <kbd>Space</kbd><span>ხტომა</span>
+    <kbd>E</kbd><span>მანქანაში ჩაჯდომა / გადმოსვლა</span>
+    <kbd>F</kbd><span>კორპუსის კიბეზე ასვლა / ჩასვლა</span>
+    <kbd>P</kbd><span>პაუზა</span><kbd>Q</kbd><span>მენიუ</span>
+    <kbd>M</kbd><span>რუკა (გადიდებული)</span>
+  </div>
+  <p class="rules">გაქვს 3 გული: ფეხით სიარულისას მანქანა თუ დაგეჯახა, კარგავ 1 გულს. თუ შენი მანქანით სხვა მანქანას დაეჯახე, პოლიცია მოვა და გალიაში ჩაგსვამს. 3-ჯერ შეიძლება, მეოთხეზე თამაში წაგებულია. მე-10 ლეველიდან წერილები კორპუსების სახურავებზეც არის.</p>
+</div></div>
+
+<div class="overlay" id="skin"><div class="panel">
+  <h2>სკინის შეცვლა</h2>
+  <p>აირჩიე შენი მანქანის ფერი</p>
+  <div id="skinPrev"><i class="pb"></i><i class="pc"></i><i class="pw" style="left:18px"></i><i class="pw" style="right:18px"></i></div>
+  <div class="swatches" id="swatches"></div>
+  <div class="btns"><button class="big" id="bSkinOk">მზადაა</button></div>
+</div></div>
+
+<div class="overlay" id="per"><div class="panel">
+  <h2>ადამიანის შეცვლა</h2>
+  <div id="perPrev"><i class="ph"></i><i class="pcap"></i><i class="pt"></i><i class="pl"></i><i class="pl2"></i></div>
+  <div class="prow"><b>ქუდი</b><div class="swatches6" data-part="cap"></div></div>
+  <div class="prow"><b>კანი</b><div class="swatches6" data-part="skin"></div></div>
+  <div class="prow"><b>მაისური</b><div class="swatches6" data-part="shirt"></div></div>
+  <div class="prow"><b>შარვალი</b><div class="swatches6" data-part="pants"></div></div>
+  <div class="btns"><button class="big" id="bPerOk">მზადაა</button></div>
+</div></div>
+
+<div class="overlay" id="pause"><div class="panel">
+  <h2>პაუზა</h2><p>გასაგრძელებლად დააჭირე P-ს</p>
+  <div class="btns"><button class="big" id="bResume">გაგრძელება</button></div>
+</div></div>
+
+<div class="overlay" id="lvl"><div class="panel">
+  <h2 id="lvlTitle"></h2><p id="lvlText"></p>
+  <div class="btns"><button class="big" id="bNext">შემდეგი ლეველი</button></div>
+</div></div>
+
+<div class="overlay" id="over"><div class="panel">
+  <h2>თამაში წააგე</h2><p id="overText"></p>
+  <div class="btns"><button class="big" id="bAgain">თავიდან თამაში</button></div>
+</div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const ri=(a,b)=>Math.floor(rnd(a,b+1));
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const pick=a=>a[ri(0,a.length-1)];
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=ri(0,i);[a[i],a[j]]=[a[j],a[i]]}return a};
+const lerpAngle=(a,b,t)=>{let d=((b-a+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI;return a+d*t};
+const N=8,B=64,HALF=7,SIZE=N*B,LANE=3.5;
+const D=[[1,0],[0,1],[-1,0],[0,-1]];
+const off=d=>[-D[d][1]*LANE,D[d][0]*LANE];
+const WORDS=['სახლი','წიგნი','ძაღლი','ბურთი','ჩანთა','თევზი','ვაშლი','ცხენი','ტორტი','მთები'];
+let mobile=false;try{mobile=localStorage.getItem('mobilway')==='1'}catch(e){}
+
+/* ---------- renderer ---------- */
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true;
+renderer.domElement.id='gl';
+document.body.prepend(renderer.domElement);
+const scene=new THREE.Scene();
+const SKY=0x8fd0f5;
+scene.background=new THREE.Color(SKY);
+scene.fog=new THREE.Fog(SKY,110,360);
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,0.1,700);
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+scene.add(new THREE.HemisphereLight(0xffffff,0x6b7d5a,0.8));
+const sun=new THREE.DirectionalLight(0xfff2dd,0.85);
+sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera,{left:-70,right:70,top:70,bottom:-70,near:1,far:260});
+scene.add(sun);scene.add(sun.target);
+
+const V=(x,y,z)=>new THREE.Vector3(x,y,z);
+const mtx=(x,y,z,sx=1,sy=1,sz=1,rx=0)=>new THREE.Matrix4().compose(V(x,y,z),new THREE.Quaternion().setFromEuler(new THREE.Euler(rx,0,0)),V(sx,sy,sz));
+function inst(geo,mat,list,shadow){const m=new THREE.InstancedMesh(geo,mat,Math.max(1,list.length));m.count=list.length;list.forEach((x,i)=>m.setMatrixAt(i,x));m.castShadow=shadow;m.receiveShadow=true;scene.add(m);return m}
+function canvasTex(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=4;return t}
+const matCache={};
+const lam=c=>matCache[c]||(matCache[c]=new THREE.MeshLambertMaterial({color:c}));
+
+/* ---------- ground & roads ---------- */
+const speck=(g,w,h,n,cols,min,max)=>{for(let i=0;i<n;i++){g.fillStyle=cols[(Math.random()*cols.length)|0];const z=min+Math.random()*(max-min);g.fillRect(Math.random()*(w-z),Math.random()*(h-z),z,z)}};
+const grassTex=canvasTex(128,128,(g,w,h)=>{
+  g.fillStyle='#6f9a52';g.fillRect(0,0,w,h);
+  for(let i=0;i<5;i++){g.fillStyle=['rgba(90,140,60,.35)','rgba(120,170,80,.28)','rgba(70,110,50,.30)'][i%3];g.beginPath();g.ellipse(Math.random()*w,Math.random()*h,14+Math.random()*18,8+Math.random()*12,Math.random()*3,0,7);g.fill()}
+  g.lineWidth=1.4;for(let i=0;i<520;i++){const x=Math.random()*w,y=Math.random()*h;g.strokeStyle=['#5f8a45','#86b061','#78a458','#4f7a3a'][i&3];g.beginPath();g.moveTo(x,y);g.lineTo(x+(Math.random()*3-1.5),y-2-Math.random()*4);g.stroke()}
+  speck(g,w,h,26,['#e8e26a','#ffffff','#f4a6c8'],1,2)});
+grassTex.repeat.set((SIZE+500)/14,(SIZE+500)/14);
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(SIZE+500,SIZE+500),new THREE.MeshLambertMaterial({map:grassTex}));
+ground.rotation.x=-Math.PI/2;ground.position.set(SIZE/2,0,SIZE/2);ground.receiveShadow=true;scene.add(ground);
+const roadTex=canvasTex(256,256,(g,w,h)=>{
+  g.fillStyle='#3b3e45';g.fillRect(0,0,w,h);
+  speck(g,w,h,3200,['rgba(255,255,255,.06)','rgba(0,0,0,.14)','rgba(120,125,135,.10)'],1,2.4);
+  g.fillStyle='rgba(0,0,0,.11)';g.fillRect(0,h*.27,w,h*.13);g.fillRect(0,h*.61,w,h*.13);
+  g.fillStyle='rgba(0,0,0,.07)';g.fillRect(60,h*.18,70,22);g.fillRect(150,h*.72,56,16);
+  g.strokeStyle='rgba(0,0,0,.28)';g.lineWidth=1.2;
+  for(const [x,y] of [[30,70],[170,190],[110,40]]){g.beginPath();g.moveTo(x,y);g.lineTo(x+14,y+9);g.lineTo(x+22,y+4);g.lineTo(x+38,y+16);g.stroke()}
+  g.fillStyle='#f2c230';g.fillRect(8,h/2-4,w*.5,8);
+  g.fillStyle='#d9dadc';g.fillRect(0,12,w,8);g.fillRect(0,h-20,w,8);
+  speck(g,w,h,520,['rgba(59,62,69,.55)'],1,2.2);
+});
+roadTex.repeat.set((SIZE+14)/10,1);
+const roadMat=new THREE.MeshLambertMaterial({map:roadTex});
+for(let k=0;k<=N;k++){
+  const a=new THREE.Mesh(new THREE.PlaneGeometry(SIZE+14,14),roadMat);a.rotation.x=-Math.PI/2;a.position.set(SIZE/2,0.02,k*B);a.receiveShadow=true;scene.add(a);
+  const b=new THREE.Mesh(new THREE.PlaneGeometry(SIZE+14,14),roadMat);b.rotation.set(-Math.PI/2,0,Math.PI/2);b.position.set(k*B,0.022,SIZE/2);b.receiveShadow=true;scene.add(b);
+}
+const inter=[];for(let i=0;i<=N;i++)for(let j=0;j<=N;j++)inter.push(mtx(i*B,0.03,j*B));
+inst(new THREE.PlaneGeometry(14,14).rotateX(-Math.PI/2),lam(0x3a3d44),inter,false);
+
+/* ---------- city generation ---------- */
+const blds=[],colliders=[],parks=[],stairB=[];
+const walkM=[],parkM=[],treeT=[],treeC=[];
+for(let i=0;i<N;i++)for(let j=0;j<N;j++){
+  const bx=i*B+HALF,bz=j*B+HALF;
+  walkM.push(mtx(bx+25,0.125,bz+25));
+  const park=Math.random()<0.13&&!(i===3&&j===3)&&!(i===4&&j===3);
+  if(park){
+    parks.push({i,j});parkM.push(mtx(bx+25,0.26,bz+25));
+    for(let t=0;t<13;t++){const x=bx+rnd(5,45),z=bz+rnd(5,45);if(Math.abs(x-(i*B+32))<3||Math.abs(z-(j*B+32))<3)continue;
+      const s=rnd(0.8,1.3);treeT.push(mtx(x,1.4*s,z,s,s,s));treeC.push(mtx(x,3.6*s,z,s,s,s));colliders.push({x0:x-0.6,x1:x+0.6,z0:z-0.6,z1:z+0.6})}
+    continue;
+  }
+  for(let a=0;a<2;a++)for(let b=0;b<2;b++){
+    const lx=bx+3+a*24,lz=bz+3+b*24,w=rnd(13,19),d=rnd(13,19);
+    const cx=a===0?lx+w/2:lx+20-w/2,cz=b===0?lz+d/2:lz+20-d/2;
+    const dc=Math.hypot(cx-SIZE/2,cz-SIZE/2)/(SIZE*0.71);
+    const h=rnd(8,18)+(1-dc)*rnd(8,36);
+    blds.push({x0:cx-w/2,x1:cx+w/2,z0:cz-d/2,z1:cz+d/2,cx,cz,w,d,h,a,b,stairs:false});
+  }
+}
+shuffle(blds.slice()).slice(0,16).forEach(b=>{b.stairs=true;b.h=clamp(b.h,14,34)});
+inst(new THREE.BoxGeometry(50,0.25,50),lam(0xc9c6bf),walkM,false);
+inst(new THREE.PlaneGeometry(44,44).rotateX(-Math.PI/2),lam(0x5fae4e),parkM,false);
+inst(new THREE.CylinderGeometry(0.3,0.4,2.8,6),lam(0x7a5233),treeT,true);
+inst(new THREE.IcosahedronGeometry(1.9,0),lam(0x3f8f3a),treeC,true);
+
+function wallTex(col){return canvasTex(256,288,(g,w,h)=>{
+  g.fillStyle=col;g.fillRect(0,0,w,h);
+  speck(g,w,h,1800,['rgba(255,255,255,.07)','rgba(0,0,0,.06)'],1,3);
+  const gr=g.createLinearGradient(0,0,0,h);gr.addColorStop(0,'rgba(255,255,255,.10)');gr.addColorStop(1,'rgba(0,0,0,.10)');g.fillStyle=gr;g.fillRect(0,0,w,h);
+  for(let r=0;r<3;r++)for(let c=0;c<4;c++){
+    const x=16+c*64,y=24+r*96,ww=36,hh=52,lit=Math.random()<0.2;
+    g.fillStyle='rgba(0,0,0,.18)';g.fillRect(x-4,y-4,ww+8,hh+8);
+    g.fillStyle='rgba(255,255,255,.55)';g.fillRect(x-3,y-3,ww+6,hh+6);
+    const gl=g.createLinearGradient(0,y,0,y+hh);
+    if(lit){gl.addColorStop(0,'#ffe9a8');gl.addColorStop(1,'#f3b95a')}else{gl.addColorStop(0,'#6f93b5');gl.addColorStop(.5,'#33536f');gl.addColorStop(1,'#243b52')}
+    g.fillStyle=gl;g.fillRect(x,y,ww,hh);
+    if(!lit){g.fillStyle='rgba(255,255,255,.22)';g.beginPath();g.moveTo(x,y);g.lineTo(x+ww*.55,y);g.lineTo(x,y+hh*.5);g.fill()}
+    else if(Math.random()<.5){g.fillStyle='rgba(180,70,60,.55)';g.fillRect(x,y,ww*.35,hh)}
+    g.fillStyle='rgba(255,255,255,.75)';g.fillRect(x+ww/2-1,y,2,hh);g.fillRect(x,y+hh*.45,ww,2);
+    g.fillStyle='rgba(255,255,255,.85)';g.fillRect(x-6,y+hh+3,ww+12,5);g.fillStyle='rgba(0,0,0,.22)';g.fillRect(x-6,y+hh+8,ww+12,3);
+    if(r<2&&Math.random()<.18){g.fillStyle='rgba(60,60,70,.8)';g.fillRect(x-6,y+hh+14,ww+12,3);for(let k=0;k<=6;k++)g.fillRect(x-6+k*((ww+10)/6),y+hh+14,2,16)}
+  }
+  g.fillStyle='rgba(0,0,0,.11)';for(let r=0;r<3;r++)g.fillRect(0,r*96+88+4,w,8);
+  g.fillStyle='rgba(255,255,255,.18)';for(let r=0;r<3;r++)g.fillRect(0,r*96+96,w,3)})}
+const wallMats=['#e8d9c0','#c7d3dd','#d9a98c','#a9b8a0','#efe7da','#b9a3c9','#e3c26f','#9fb4c7'].map(c=>new THREE.MeshLambertMaterial({map:wallTex(c)}));
+const roofMat=new THREE.MeshLambertMaterial({map:canvasTex(128,128,(g,w,h)=>{
+  g.fillStyle='#4f5359';g.fillRect(0,0,w,h);g.fillStyle='#6b6f75';g.fillRect(7,7,w-14,h-14);
+  speck(g,w,h,1400,['rgba(255,255,255,.10)','rgba(0,0,0,.14)','rgba(150,150,150,.12)'],1,2.4);
+  g.fillStyle='rgba(0,0,0,.20)';g.fillRect(24,22,18,14);g.fillRect(78,70,22,16);
+  g.fillStyle='rgba(255,255,255,.12)';g.fillRect(24,22,18,3);g.fillRect(78,70,22,3)})});
+function bGeo(w,h,d){const g=new THREE.BoxGeometry(w,h,d),uv=g.attributes.uv;
+  for(let f=0;f<6;f++){if(f===2||f===3)continue;const su=(f<2?d:w)/8,sv=h/9;for(let k=0;k<4;k++){const i=f*4+k;uv.setXY(i,uv.getX(i)*su,uv.getY(i)*sv)}}return g}
+
+const stepM=[],railM=[],colM=[];
+const padGeo=new THREE.RingGeometry(0.8,1.4,24).rotateX(-Math.PI/2);
+const padMat=new THREE.MeshBasicMaterial({color:0x3dff7a,transparent:true,opacity:.85,side:THREE.DoubleSide});
+for(const b of blds){
+  const m=pick(wallMats);
+  const mesh=new THREE.Mesh(bGeo(b.w,b.h,b.d),[m,m,roofMat,roofMat,m,m]);
+  mesh.position.set(b.cx,b.h/2,b.cz);mesh.castShadow=true;mesh.receiveShadow=true;scene.add(mesh);
+  colliders.push(b);
+  if(!b.stairs)continue;
+  stairB.push(b);
+  const side=b.a===0?-1:1,wallX=side<0?b.x0:b.x1,sx=wallX+side*0.9;
+  const z0=b.z0+1.2,z1=b.z1-1.2,Lf=z1-z0,nf=Math.ceil(b.h/4.5),rise=b.h/nf,steps=10;
+  const path=[[sx,0.25,z0-1]];
+  for(let k=0;k<nf;k++){
+    const dir=k%2===0?1:-1,zs=dir>0?z0:z1,ze=dir>0?z1:z0;
+    for(let s=0;s<steps;s++)stepM.push(mtx(sx,k*rise+(s+1)*rise/steps-0.1,zs+dir*(s+0.5)*Lf/steps,1,1,Lf/steps*1.05));
+    stepM.push(mtx(sx,(k+1)*rise-0.1,ze+dir*0.8,1,1,1.6));
+    railM.push(mtx(sx+side*0.75,k*rise+rise/2+0.9,(zs+ze)/2,1,1,Math.hypot(Lf,rise),-dir*Math.atan2(rise,Lf)));
+    path.push([sx,(k+1)*rise,ze+dir*0.8]);
+  }
+  colM.push(mtx(sx+side*0.8,b.h/2,z0-1.6,1,b.h,1),mtx(sx+side*0.8,b.h/2,z1+1.6,1,b.h,1));
+  const last=path[path.length-1];
+  path.push([wallX-side*1.6,b.h,last[2]]);
+  b.path=path;b.base={x:sx,z:z0-1};b.roofPt={x:wallX-side*1.6,z:last[2]};
+  const p1=new THREE.Mesh(padGeo,padMat);p1.position.set(sx-side*0.2,0.3,z0-1);scene.add(p1);
+  const p2=new THREE.Mesh(padGeo,padMat);p2.position.set(b.roofPt.x,b.h+0.03,b.roofPt.z);scene.add(p2);
+}
+inst(new THREE.BoxGeometry(1.6,0.2,1),lam(0x8a8f99),stepM,true);
+inst(new THREE.BoxGeometry(0.09,0.09,1),lam(0x4b515b),railM,false);
+inst(new THREE.BoxGeometry(0.22,1,0.22),lam(0x4b515b),colM,true);
+
+function pushOut(o,r){let hit=false;
+  for(const c of colliders){if(o.x<c.x0-r||o.x>c.x1+r||o.z<c.z0-r||o.z>c.z1+r)continue;
+    const cx=clamp(o.x,c.x0,c.x1),cz=clamp(o.z,c.z0,c.z1),dx=o.x-cx,dz=o.z-cz,d2=dx*dx+dz*dz;
+    if(d2>=r*r)continue;hit=true;
+    if(d2>1e-6){const d=Math.sqrt(d2);o.x=cx+dx/d*r;o.z=cz+dz/d*r}
+    else{const l=o.x-c.x0,rr=c.x1-o.x,t=o.z-c.z0,bb=c.z1-o.z,m=Math.min(l,rr,t,bb);
+      if(m===l)o.x=c.x0-r;else if(m===rr)o.x=c.x1+r;else if(m===t)o.z=c.z0-r;else o.z=c.z1+r}}
+  return hit}
+const blockedAt=(x,z,r)=>colliders.some(c=>x>c.x0-r&&x<c.x1+r&&z>c.z0-r&&z<c.z1+r);
+const inBld=(x,y,z)=>blds.some(c=>x>c.x0&&x<c.x1&&z>c.z0&&z<c.z1&&y<c.h+0.5);
+function groundY(x,z){const mx=((x%B)+B)%B,mz=((z%B)+B)%B;return(x>0&&x<SIZE&&z>0&&z<SIZE&&mx>HALF&&mx<B-HALF&&mz>HALF&&mz<B-HALF)?0.25:0}
+
+/* ---------- vehicles & people ---------- */
+const G={body:new THREE.BoxGeometry(2,0.75,4.3),cab:new THREE.BoxGeometry(1.75,0.7,2.2),wheel:new THREE.CylinderGeometry(0.42,0.42,0.36,12).rotateZ(Math.PI/2),light:new THREE.BoxGeometry(0.45,0.2,0.08),bar:new THREE.BoxGeometry(0.6,0.22,0.4)};
+const glass=lam(0x223344),tyre=lam(0x1a1a1a),head=new THREE.MeshBasicMaterial({color:0xfff6c8}),tail=new THREE.MeshBasicMaterial({color:0xff2a2a});
+function makeCar(color,police){
+  const g=new THREE.Group();
+  const body=new THREE.Mesh(G.body,lam(color));body.position.y=0.78;body.castShadow=true;g.add(body);
+  const cab=new THREE.Mesh(G.cab,glass);cab.position.set(0,1.5,-0.25);cab.castShadow=true;g.add(cab);
+  for(const x of[-1,1])for(const z of[-1.4,1.4]){const w=new THREE.Mesh(G.wheel,tyre);w.position.set(x,0.42,z);g.add(w)}
+  for(const x of[-0.6,0.6]){const h=new THREE.Mesh(G.light,head);h.position.set(x,0.82,2.16);g.add(h);const t=new THREE.Mesh(G.light,tail);t.position.set(x,0.82,-2.16);g.add(t)}
+  if(police){
+    const s=new THREE.Mesh(new THREE.BoxGeometry(2.02,0.25,2.2),lam(0x1b2a4a));s.position.set(0,0.75,0.3);g.add(s);
+    const lr=new THREE.MeshBasicMaterial({color:0xff2020}),lb=new THREE.MeshBasicMaterial({color:0x2050ff});
+    const a=new THREE.Mesh(G.bar,lr);a.position.set(-0.33,1.97,-0.25);g.add(a);
+    const c=new THREE.Mesh(G.bar,lb);c.position.set(0.33,1.97,-0.25);g.add(c);
+    g.userData={lr,lb};
+  }
+  return g}
+function makePerson(co){co=co||{};
+  const g=new THREE.Group(),M=c=>new THREE.MeshLambertMaterial({color:c}),shirt=M(co.shirt||0x2f80ed),pants=M(co.pants||0x263238),skin=M(co.skin||0xf1c27d),capM=M(co.cap||0xff3b30);
+  const legs=[],arms=[];
+  for(const x of[-0.18,0.18]){const p=new THREE.Group();p.position.set(x,0.9,0);const l=new THREE.Mesh(new THREE.BoxGeometry(0.26,0.9,0.28),pants);l.position.y=-0.45;l.castShadow=true;p.add(l);g.add(p);legs.push(p)}
+  const t=new THREE.Mesh(new THREE.BoxGeometry(0.7,0.8,0.4),shirt);t.position.y=1.3;t.castShadow=true;g.add(t);
+  const h=new THREE.Mesh(new THREE.SphereGeometry(0.27,12,10),skin);h.position.y=1.95;h.castShadow=true;g.add(h);
+  const cap=new THREE.Mesh(new THREE.BoxGeometry(0.5,0.12,0.6),capM);cap.position.set(0,2.17,0.08);g.add(cap);
+  for(const x of[-0.47,0.47]){const p=new THREE.Group();p.position.set(x,1.65,0);const a=new THREE.Mesh(new THREE.BoxGeometry(0.2,0.75,0.22),shirt);a.position.y=-0.37;p.add(a);g.add(p);arms.push(p)}
+  scene.add(g);return{g,legs,arms,mats:{shirt,pants,skin,cap:capM}}}
+
+const myCar={mesh:makeCar(0xff2d2d),x:0,z:0,a:0,speed:0};
+const stripe=new THREE.Mesh(new THREE.BoxGeometry(0.5,0.02,4.32),lam(0xffd23f));stripe.position.y=1.16;myCar.mesh.add(stripe);
+scene.add(myCar.mesh);
+const marker=new THREE.Mesh(new THREE.ConeGeometry(0.7,1.4,8).rotateX(Math.PI),new THREE.MeshBasicMaterial({color:0xffd23f}));scene.add(marker);
+const person=makePerson();
+const granP=makePerson({shirt:0x9b59b6,pants:0x6d4c41,cap:0xdfe3e8});granP.g.visible=false;granP.g.scale.setScalar(0.9);granP.walk=0;
+const cane=new THREE.Mesh(new THREE.BoxGeometry(0.1,1.2,0.1),lam(0x8d5524));cane.position.set(0,-0.75,0.35);granP.arms[1].add(cane);
+
+const cage=new THREE.Group();{
+  const bar=new THREE.CylinderGeometry(0.08,0.08,4.2,6),met=lam(0x9aa0aa);
+  for(let x=-2.6;x<=2.61;x+=0.65)for(const z of[-3.4,3.4]){const m=new THREE.Mesh(bar,met);m.position.set(x,2.1,z);cage.add(m)}
+  for(let z=-2.75;z<=2.76;z+=0.69)for(const x of[-2.6,2.6]){const m=new THREE.Mesh(bar,met);m.position.set(x,2.1,z);cage.add(m)}
+  const top=new THREE.Mesh(new THREE.BoxGeometry(5.5,0.25,7.1),lam(0x6b717b));top.position.y=4.2;top.castShadow=true;cage.add(top);
+  cage.visible=false;scene.add(cage)}
+
+/* ---------- state ---------- */
+const P={inCar:true,x:0,y:0,z:0,a:0,vy:0,walk:0,onRoof:null,climb:null};
+let state='menu',started=false,L=1,cf,found=0,guesses=3,beats=0,granCool=0,gran=null,word=[],hearts=3,arrests=0,invuln=0,crashCool=0,toastT=0,levelT=-1,camSnap=true,jumpReq=false,time=0;
+let npcs=[],clues=[],arrest=null,pol=null;
+const key={up:false,down:false,left:false,right:false};
+
+function cfg(L){return{scale:Math.max(0.55,1.35-(L-1)*0.08),beacon:L<=4,mapDots:L<=3,carPick:L<=3,heat:L>=5,
+  roofs:L>=10?Math.min(5,3+Math.floor((L-10)/2)):0,traffic:Math.min(60,18+L*3),vmax:Math.min(17,9+L*0.6)}}
+
+/* ---------- traffic ---------- */
+const CARCOL=[0x2f80ed,0x27ae60,0xf2c94c,0xffffff,0x333333,0x9b51e0,0xf2994a,0x56ccf2,0x8d99ae,0x1abc9c];
+function spawnNPC(vmax){
+  for(let t=0;t<60;t++){
+    const i=ri(0,N),j=ri(0,N),d=ri(0,3),ni=i+D[d][0],nj=j+D[d][1];
+    if(ni<0||ni>N||nj<0||nj>N)continue;
+    const o=off(d),s=rnd(HALF+3,B-HALF-6),x=i*B+D[d][0]*s+o[0],z=j*B+D[d][1]*s+o[1];
+    if(Math.hypot(x-P.x,z-P.z)<28||npcs.some(c=>Math.hypot(c.x-x,c.z-z)<9))continue;
+    const mesh=makeCar(pick(CARCOL));scene.add(mesh);
+    const c={mesh,x,z,a:Math.atan2(D[d][0],D[d][1]),d,ni,nj,ph:'seg',v:vmax*0.6,vmax:vmax*rnd(0.8,1.1),bt:0};
+    c.tx=ni*B+o[0]-D[d][0]*HALF;c.tz=nj*B+o[1]-D[d][1]*HALF;npcs.push(c);return}}
+function buildTraffic(){for(const c of npcs)scene.remove(c.mesh);npcs=[];for(let k=0;k<cf.traffic;k++)spawnNPC(cf.vmax)}
+function nextWP(c){
+  if(c.ph==='seg'){
+    const opts=[];for(let d=0;d<4;d++){if(d===(c.d+2)%4)continue;const ni=c.ni+D[d][0],nj=c.nj+D[d][1];if(ni>=0&&ni<=N&&nj>=0&&nj<=N)opts.push(d)}
+    const nd=!opts.length?(c.d+2)%4:(opts.includes(c.d)&&Math.random()<0.5)?c.d:pick(opts);
+    c.d=nd;c.ph='turn';const o=off(nd);c.tx=c.ni*B+o[0]+D[nd][0]*HALF;c.tz=c.nj*B+o[1]+D[nd][1]*HALF;
+  }else{c.ni+=D[c.d][0];c.nj+=D[c.d][1];c.ph='seg';const o=off(c.d);c.tx=c.ni*B+o[0]-D[c.d][0]*HALF;c.tz=c.nj*B+o[1]-D[c.d][1]*HALF}}
+function updateNPC(dt){
+  for(const c of npcs){
+    const fx=Math.sin(c.a),fz=Math.cos(c.a);let blocked=false;
+    const chk=(ox,oz)=>{const rx=ox-c.x,rz=oz-c.z,al=rx*fx+rz*fz;if(al>0.5&&al<8.5&&Math.abs(rx*fz-rz*fx)<2.4)blocked=true};
+    for(const o of npcs)if(o!==c)chk(o.x,o.z);
+    chk(myCar.x,myCar.z);if(pol)chk(pol.x,pol.z);
+    if(blocked){c.bt+=dt;if(c.bt>3)blocked=false;if(c.bt>5)c.bt=0}else c.bt=Math.max(0,c.bt-dt);
+    c.v+=((blocked?0:c.vmax)-c.v)*Math.min(1,dt*(blocked?6:1.5));
+    let step=c.v*dt,g=0;
+    while(step>0&&g++<3){const dx=c.tx-c.x,dz=c.tz-c.z,d=Math.hypot(dx,dz);if(d<=step){c.x=c.tx;c.z=c.tz;step-=d;nextWP(c)}else{c.x+=dx/d*step;c.z+=dz/d*step;step=0}}
+    const dx=c.tx-c.x,dz=c.tz-c.z;if(dx*dx+dz*dz>0.01)c.a=lerpAngle(c.a,Math.atan2(dx,dz),Math.min(1,dt*9));
+    c.mesh.position.set(c.x,0,c.z);c.mesh.rotation.y=c.a;
+  }}
+
+/* ---------- clues ---------- */
+const envGeo=new THREE.BoxGeometry(1.4,0.95,0.14),sealGeo=new THREE.CylinderGeometry(0.2,0.2,0.06,14).rotateX(Math.PI/2),haloGeo=new THREE.RingGeometry(1.05,1.25,28);
+const envMat=new THREE.MeshLambertMaterial({color:0xfff4d6,emissive:0x665200}),sealMat=new THREE.MeshBasicMaterial({color:0xd8282f}),haloMat=new THREE.MeshBasicMaterial({color:0xffd23f,transparent:true,opacity:.75,side:THREE.DoubleSide});
+const beamGeo=new THREE.CylinderGeometry(0.55,0.55,80,8,1,true),beamMat=new THREE.MeshBasicMaterial({color:0xffe14d,transparent:true,opacity:.3,depthWrite:false,side:THREE.DoubleSide});
+function spot(type){
+  for(let t=0;t<400;t++){
+    let x,z,y=1.6;const relax=t>250;
+    if(type==='side'){const i=ri(0,N-1),j=ri(0,N-1),s=ri(0,3),q=rnd(HALF+4,B-HALF-4),o=HALF+1.6;
+      if(s===0){x=i*B+o;z=j*B+q}else if(s===1){x=(i+1)*B-o;z=j*B+q}else if(s===2){z=j*B+o;x=i*B+q}else{z=(j+1)*B-o;x=i*B+q}}
+    else if(type==='park'&&parks.length){const p=pick(parks);x=p.i*B+rnd(HALF+5,B-HALF-5);z=p.j*B+rnd(HALF+5,B-HALF-5)}
+    else{const i=ri(0,N-1),j=ri(0,N-1);if(Math.random()<0.5){x=i*B+B/2+rnd(-1,1);z=j*B+rnd(HALF+6,B-HALF-6)}else{z=j*B+B/2+rnd(-1,1);x=i*B+rnd(HALF+6,B-HALF-6)}}
+    if(blockedAt(x,z,1.6))continue;
+    if(!relax&&(Math.hypot(x-P.x,z-P.z)<30||clues.some(c=>Math.hypot(c.x-x,c.z-z)<45)))continue;
+    return{x,y,z}}
+  return{x:SIZE/2+4,y:1.6,z:SIZE/2+8.6}}
+function addClue(p){
+  const g=new THREE.Group();
+  g.add(new THREE.Mesh(envGeo,envMat));
+  const s=new THREE.Mesh(sealGeo,sealMat);s.position.z=0.09;g.add(s);
+  const s2=s.clone();s2.position.z=-0.09;g.add(s2);
+  g.add(new THREE.Mesh(haloGeo,haloMat));
+  g.scale.setScalar(cf.scale);g.position.set(p.x,p.y,p.z);scene.add(g);
+  let beacon=null;if(cf.beacon){beacon=new THREE.Mesh(beamGeo,beamMat);beacon.position.set(p.x,p.y+40,p.z);scene.add(beacon)}
+  clues.push({mesh:g,beacon,x:p.x,y:p.y,z:p.z,got:false})}
+function genClues(){
+  for(const c of clues){scene.remove(c.mesh);if(c.beacon)scene.remove(c.beacon)}clues=[];
+  shuffle(stairB.slice()).slice(0,cf.roofs).forEach(b=>addClue({x:b.cx,y:b.h+1.4,z:b.cz}));
+  const types=L<=2?['side','side','side','park','side']:L<=4?['side','side','alley','alley','park']:['alley','alley','park','alley','side'];
+  shuffle(types);
+  for(let k=0;clues.length<5;k++)addClue(spot(types[k%types.length]))}
+
+/* ---------- HUD ---------- */
+const promptEl=$('prompt'),toastEl=$('toast'),heatEl=$('heat');
+function updHUD(){
+  $('hearts').innerHTML=[0,1,2].map(i=>i<hearts?'<span>❤</span>':'<span class="off">❤</span>').join('');
+  $('cageChip').textContent='გალია: '+arrests+' / 3';$('granChip').textContent='ბებიის ცემა: '+beats+' / 5';
+  $('lvlChip').textContent='ლეველი '+L+'  ·  წერილები: '+found+' / 5  ·  გამოცნობა: '+guesses+' / 3';
+  $('word').innerHTML=word.map((ch,i)=>i<found?'<span class="got">'+ch+'</span>':'<span>?</span>').join('');
+  heatEl.style.display=cf&&cf.heat?'block':'none';}
+function toast(m,s=2.6){toastEl.textContent=m;toastEl.style.opacity=1;toastT=s}
+function flash(){const f=$('flash');f.style.opacity=.55;setTimeout(()=>f.style.opacity=0,140)}
+const K=k=>mobile?'':k+' — ';
+
+/* minimap */
+const mapC=$('map'),mctx=mapC.getContext('2d'),MW=340,mk=MW/(SIZE+28),mp=v=>(v+14)*mk;
+const mapBg=document.createElement('canvas');mapBg.width=mapBg.height=MW;{
+  const g=mapBg.getContext('2d');g.fillStyle='#5d8a4a';g.fillRect(0,0,MW,MW);
+  g.fillStyle='#4a4d55';for(let k=0;k<=N;k++){g.fillRect(mp(-7),mp(k*B-7),(SIZE+14)*mk,14*mk);g.fillRect(mp(k*B-7),mp(-7),14*mk,(SIZE+14)*mk)}
+  g.fillStyle='#bdb9b0';for(let i=0;i<N;i++)for(let j=0;j<N;j++)g.fillRect(mp(i*B+HALF),mp(j*B+HALF),50*mk,50*mk);
+  g.fillStyle='#4f9a45';for(const p of parks)g.fillRect(mp(p.i*B+HALF+2),mp(p.j*B+HALF+2),46*mk,46*mk);
+  for(const b of blds){g.fillStyle=b.stairs?'#2f7de1':'#3d4a5c';g.fillRect(mp(b.x0),mp(b.z0),b.w*mk,b.d*mk)}}
+function drawMap(){
+  mctx.drawImage(mapBg,0,0);
+  if(cf.mapDots){mctx.fillStyle='#ffd23f';mctx.strokeStyle='#1b1b1b';mctx.lineWidth=2;for(const c of clues)if(!c.got){mctx.beginPath();mctx.arc(mp(c.x),mp(c.z),7,0,7);mctx.fill();mctx.stroke()}}
+  mctx.save();mctx.translate(mp(myCar.x),mp(myCar.z));mctx.rotate(-myCar.a);mctx.fillStyle='#ff2d2d';mctx.fillRect(-5,-8,10,16);mctx.restore();
+  if(pol){mctx.fillStyle='#2050ff';mctx.beginPath();mctx.arc(mp(pol.x),mp(pol.z),6,0,7);mctx.fill()}
+  mctx.save();mctx.translate(mp(P.x),mp(P.z));mctx.rotate(-P.a);mctx.fillStyle='#fff';mctx.strokeStyle='#000';mctx.lineWidth=2;
+  mctx.beginPath();mctx.moveTo(0,11);mctx.lineTo(-7,-7);mctx.lineTo(7,-7);mctx.closePath();mctx.fill();mctx.stroke();mctx.restore()}
+
+/* ---------- game flow ---------- */
+function levelMsg(){
+  if(L>=10)return'ლეველი '+L+': ზოგი წერილი კორპუსის სახურავზეა! მწვანე წრესთან დააჭირე '+(mobile?'„ზემოთ ასვლა“':'F');
+  if(L>=5)return'ლეველი '+L+': სხივები აღარ არის — მიჰყევი სითბოს მაჩვენებელს';
+  if(L>=4)return'ლეველი '+L+': რუკაზე აღარ ჩანს. წერილის ასაღებად გადმოდი მანქანიდან';
+  return'ლეველი '+L+': იპოვე 5 ყვითელი წერილი! სხივები და რუკა გეხმარება'}
+function setupLevel(){cf=cfg(L);found=0;guesses=3;arrests=0;beats=0;gran=null;granP.g.visible=false;granCool=0;levelT=-1;word=[...WORDS[(L-1)%WORDS.length]];buildTraffic();genClues();updHUD();toast(levelMsg(),5)}
+function clearArrest(){if(pol){scene.remove(pol.mesh);pol=null}arrest=null;cage.visible=false;$('jail').style.display='none'}
+function resetGame(){
+  hearts=3;arrests=0;beats=0;gran=null;granP.g.visible=false;granCool=0;L=1;invuln=0;crashCool=0;clearArrest();
+  Object.assign(myCar,{x:4*B-LANE,z:3*B+30,a:0,speed:0});
+  Object.assign(P,{inCar:true,x:myCar.x,z:myCar.z,y:0,a:0,vy:0,fallH:0,onRoof:null,climb:null});
+  camSnap=true;setupLevel()}
+function show(id,on){$(id).classList.toggle('show',on)}
+function openMenu(){state='menu';$('bPlay').textContent=started?'გაგრძელება':'დაწყება';$('bRestart').style.display=started?'block':'none';show('menu',true);show('pause',false);renderGuess()}
+function gameOver(reason){state='over';$('overText').textContent=reason+' შენ მიაღწიე ლეველ '+L+'-ს.';$('jail').style.display='none';show('over',true)}
+function levelDone(){state='lvl';hearts=Math.min(3,hearts+1);updHUD();
+  $('lvlTitle').textContent='ლეველი '+L+' დასრულდა!';
+  $('lvlText').textContent='საიდუმლო სიტყვა: „'+word.join('')+'“. შემდეგ ლეველზე წერილები უფრო კარგად იქნება დამალული'+(L+1>=10?' და ზოგი კორპუსის სახურავზე დაგხვდება.':'.')+' მიიღე +1 გული.';
+  show('lvl',true)}
+function hitPlayer(nx,nz){hearts--;invuln=2.5;P.x+=nx*2.5;P.z+=nz*2.5;pushOut(P,0.5);P.vy=6;flash();updHUD();
+  if(hearts<=0)gameOver('გულები გაგითავდა — მანქანამ ბევრჯერ დაგარტყა!');else toast('აუ! მანქანა დაგეჯახა: −1 გული')}
+function fallHurt(){hearts--;invuln=2.5;flash();updHUD();
+  if(hearts<=0)gameOver('გულები გაგითავდა — კორპუსიდან გადმოვარდი!');else toast('აუ! კორპუსიდან გადმოვარდი: −1 გული')}
+function startArrest(){
+  arrest={ph:'come',t:0};myCar.speed=0;
+  const fx=Math.sin(myCar.a),fz=Math.cos(myCar.a),mesh=makeCar(0xf4f4f4,true);scene.add(mesh);
+  pol={mesh,x:clamp(myCar.x-fx*32,-10,SIZE+10),z:clamp(myCar.z-fz*32,-10,SIZE+10),a:myCar.a};
+  flash();toast('შეჯახება! პოლიცია მოდის...',3)}
+function startClimb(b,up){
+  const pts=[[P.x,P.y,P.z]].concat(up?b.path:b.path.slice().reverse());
+  const seg=[];for(let i=0;i<pts.length-1;i++)seg.push(Math.max(0.001,Math.hypot(pts[i+1][0]-pts[i][0],pts[i+1][1]-pts[i][1],pts[i+1][2]-pts[i][2])));
+  P.climb={pts,seg,s:0,up,b};P.onRoof=null}
+const nearStair=r=>stairB.find(b=>Math.hypot(P.x-b.base.x,P.z-b.base.z)<r);
+
+function act(a){if($('skin').classList.contains('show')||$('per').classList.contains('show'))return;if(a==='map'){toggleMap();return}
+  if(a==='menu'){if(state==='menu'&&started){show('menu',false);state='play'}else if(state==='play'||state==='pause')openMenu();return}
+  if(a==='pause'){if(state==='play'){state='pause';show('pause',true)}else if(state==='pause'){state='play';show('pause',false)}return}
+  if(state!=='play'||arrest)return;
+  if(a==='jump'){jumpReq=true;return}
+  if(P.climb)return;
+  if(a==='enter'){
+    if(P.inCar){const rx=-Math.cos(myCar.a),rz=Math.sin(myCar.a);let ex=myCar.x-rx*2.4,ez=myCar.z-rz*2.4;
+      if(blockedAt(ex,ez,0.6)){ex=myCar.x+rx*2.4;ez=myCar.z+rz*2.4}
+      Object.assign(P,{inCar:false,x:ex,z:ez,y:groundY(ex,ez),vy:0,a:myCar.a});myCar.speed=0;toast('მანქანიდან გადმოხვედი')}
+    else if(P.onRoof)toast('ჯერ ჩამოდი სახურავიდან');
+    else if(Math.hypot(P.x-myCar.x,P.z-myCar.z)<4.8){P.inCar=true;P.y=0;toast('მანქანაში ჩაჯექი')}
+    else toast('შენი წითელი მანქანა შორსაა — მას ყვითელი ისარი აზის');
+  }
+  if(a==='climb'){
+    if(P.inCar){toast(nearStair(8)?'ჯერ გადმოდი მანქანიდან':'კიბე ახლოს არ არის — ეძებე მწვანე წრე');return}
+    if(P.onRoof){const b=P.onRoof;if(Math.hypot(P.x-b.roofPt.x,P.z-b.roofPt.z)<4)startClimb(b,false);else toast('ჩასასვლელად მიდი მწვანე წრესთან');return}
+    const b=nearStair(3.5);if(b)startClimb(b,true);else toast('მიდი კორპუსის კიბესთან (მწვანე წრე)');
+  }}
+
+/* ---------- update ---------- */
+function updatePlayer(dt){
+  if(P.climb){const c=P.climb;c.s+=dt*7;let s=c.s,i=0;while(i<c.seg.length&&s>c.seg[i]){s-=c.seg[i];i++}
+    if(i>=c.seg.length){const e=c.pts[c.pts.length-1];P.x=e[0];P.y=e[1];P.z=e[2];
+      if(c.up){P.onRoof=c.b;toast('სახურავზე ხარ!')}else P.y=groundY(P.x,P.z);P.climb=null}
+    else{const a=c.pts[i],b=c.pts[i+1],t=s/c.seg[i];P.x=a[0]+(b[0]-a[0])*t;P.y=a[1]+(b[1]-a[1])*t;P.z=a[2]+(b[2]-a[2])*t;
+      const dx=b[0]-a[0],dz=b[2]-a[2];if(Math.abs(dx)+Math.abs(dz)>0.01)P.a=lerpAngle(P.a,Math.atan2(dx,dz),Math.min(1,dt*10))}
+    P.walk+=dt*12;return}
+  if(arrest)return;
+  const lf=key.left?1:0,rt=key.right?1:0;
+  if(P.inCar){const c=myCar;
+    if(key.up)c.speed+=(c.speed<0?30:16)*dt;
+    else if(key.down)c.speed-=(c.speed>0?28:11)*dt;
+    else{c.speed*=Math.max(0,1-1.2*dt);if(Math.abs(c.speed)<0.2)c.speed=0}
+    c.speed=clamp(c.speed,-10,32);
+    c.a+=(lf-rt)*dt*2.1*clamp(c.speed/7,-1,1);
+    c.x+=Math.sin(c.a)*c.speed*dt;c.z+=Math.cos(c.a)*c.speed*dt;
+    if(pushOut(c,2)){if(Math.abs(c.speed)>12)toast('ბუმ! კედელს დაეჯახე');if(Math.abs(c.speed)>3)startGranny();c.speed*=-0.3}
+    c.x=clamp(c.x,-12,SIZE+12);c.z=clamp(c.z,-12,SIZE+12);
+    P.x=c.x;P.z=c.z;P.y=0;P.a=c.a;
+  }else{
+    P.a+=(lf-rt)*2.8*dt;
+    const mv=key.up?1:key.down?-0.6:0;
+    P.x+=Math.sin(P.a)*mv*7*dt;P.z+=Math.cos(P.a)*mv*7*dt;
+    let gy;
+    if(P.onRoof){const b=P.onRoof;if(P.x<b.x0||P.x>b.x1||P.z<b.z0||P.z>b.z1){P.fallH=b.h;P.onRoof=null;P.x+=Math.sin(P.a)*0.8;P.z+=Math.cos(P.a)*0.8;gy=groundY(P.x,P.z)}else gy=b.h}
+    else{pushOut(P,0.5);P.x=clamp(P.x,-20,SIZE+20);P.z=clamp(P.z,-20,SIZE+20);gy=groundY(P.x,P.z)}
+    if(jumpReq&&P.y<=gy+0.05)P.vy=8;
+    P.vy-=22*dt;P.y+=P.vy*dt;if(P.y<gy){P.y=gy;P.vy=0;if(P.fallH>=4){P.fallH=0;fallHurt();if(state!=='play')return}else P.fallH=0}
+    if(mv)P.walk+=dt*mv*11;
+  }}
+function updateArrest(dt){
+  if(!arrest)return;arrest.t+=dt;
+  const on=Math.floor(time*8)%2;pol.mesh.userData.lr.color.setHex(on?0xff2020:0x440000);pol.mesh.userData.lb.color.setHex(on?0x000844:0x2a60ff);
+  if(arrest.ph==='come'){const dx=myCar.x-pol.x,dz=myCar.z-pol.z,d=Math.hypot(dx,dz);
+    if(d>5.7){const s=Math.min(d-5.6,24*dt);pol.x+=dx/d*s;pol.z+=dz/d*s;pol.a=Math.atan2(dx,dz)}
+    else{arrest.ph='cage';arrest.t=0;cage.position.set(myCar.x,20,myCar.z);cage.rotation.y=myCar.a;cage.visible=true;arrests++;updHUD()}}
+  else if(arrest.ph==='cage'){const k=Math.min(1,arrest.t/0.8);cage.position.y=20*(1-k*k);
+    if(k>=1){if(arrests>3){gameOver('მეოთხედ ჩაჯექი გალიაში — პოლიციამ საბოლოოდ დაგიჭირა!');return}arrest.ph='jail';arrest.t=0;$('jail').style.display='grid'}}
+  else if(arrest.ph==='jail'){$('jailN').textContent=Math.max(1,Math.ceil(5-arrest.t));$('jailT').textContent='წამში პოლიციელი გაგიშვებს  ·  გალია: '+arrests+' / 3';
+    if(arrest.t>=5){arrest.ph='free';arrest.t=0;$('jail').style.display='none'}}
+  else{cage.position.y+=dt*16;pol.x-=Math.sin(pol.a)*14*dt;pol.z-=Math.cos(pol.a)*14*dt;
+    if(arrest.t>1.2){clearArrest();crashCool=3;toast(arrests===3?'პოლიციელმა გაგიშვა! ეს ბოლო შანსია — აღარ დაეჯახო!':'პოლიციელმა გაგიშვა! ფრთხილად იარე.')}}
+  if(pol){pol.mesh.position.set(pol.x,0,pol.z);pol.mesh.rotation.y=pol.a}}
+function collisions(){
+  for(const c of npcs){
+    if(P.inCar){if(arrest)continue;const dx=myCar.x-c.x,dz=myCar.z-c.z,d=Math.hypot(dx,dz);
+      if(d<3.6){if(Math.abs(myCar.speed)>2.5&&crashCool<=0){startArrest()}const p=3.6-d,n=d||1;myCar.x+=dx/n*p;myCar.z+=dz/n*p;myCar.speed*=0.2}}
+    else if(!P.onRoof&&!P.climb&&P.y<1.3&&invuln<=0&&c.v>1.5){
+      const rx=P.x-c.x,rz=P.z-c.z,fx=Math.sin(c.a),fz=Math.cos(c.a),al=rx*fx+rz*fz,lat=rx*fz-rz*fx;
+      if(Math.abs(al)<2.6&&Math.abs(lat)<1.4){const d=Math.hypot(rx,rz)||1;hitPlayer(rx/d,rz/d);if(state!=='play')return}}}}
+let nearFootClue=false;
+function updateClues(dt){
+  nearFootClue=false;let best=1e9;
+  for(const c of clues){if(c.got)continue;
+    c.mesh.rotation.y+=dt*1.8;c.mesh.position.y=c.y+Math.sin(time*2.2+c.x)*0.25;
+    const dh=Math.hypot(P.x-c.x,P.z-c.z),dy=Math.abs(P.y+1-c.y);best=Math.min(best,Math.hypot(dh,dy*2));
+    const r=(P.inCar?3.8:2.3)*Math.max(1,cf.scale);
+    if(dh<r&&dy<2.6){if(P.inCar&&!cf.carPick)nearFootClue=true;else{
+      c.got=true;scene.remove(c.mesh);if(c.beacon)scene.remove(c.beacon);
+      const ch=word[found];found++;updHUD();toast('წერილი '+found+' / 5 ნაპოვნია! ასო „'+ch+'“');if(found>=5)levelT=1.2}}}
+  if(cf.heat&&best<1e9){const t=best<14?['ძალიან ცხელა!','#ff4d2d']:best<40?['თბილა','#ff9f2d']:best<90?['გრილა','#7fd0ff']:['ცივა','#9fb4ff'];
+    heatEl.textContent='უახლოესი წერილი: '+t[0];heatEl.style.borderColor=t[1];heatEl.style.color=t[1]}}
+function updPrompt(){
+  let t='';
+  if(arrest)t='';
+  else if(P.climb)t=P.climb.up?'ადიხარ კიბეზე...':'ჩადიხარ კიბეზე...';
+  else if(P.inCar){if(nearFootClue)t='წერილის ასაღებად გადმოდი მანქანიდან ('+(mobile?'ღილაკი':'E')+')';else if(nearStair(7))t=K('E')+'გადმოდი, რომ კიბეზე ახვიდე'}
+  else if(P.onRoof)t=Math.hypot(P.x-P.onRoof.roofPt.x,P.z-P.onRoof.roofPt.z)<4?K('F')+'ქვემოთ ჩასვლა':'სახურავზე ხარ — ჩასასვლელად მიდი მწვანე წრესთან';
+  else if(nearStair(3.5))t=K('F')+'ზემოთ ასვლა';
+  else if(Math.hypot(P.x-myCar.x,P.z-myCar.z)<4.8)t=K('E')+'მანქანაში ჩაჯდომა';
+  promptEl.textContent=t;promptEl.style.display=t?'block':'none'}
+
+const camD=V(0,0,0);
+function updCamera(dt){
+  const ca=P.inCar?myCar.a:P.a,dist=P.inCar?11:6.5,hgt=P.inCar?4.8:3;
+  camD.set(P.x-Math.sin(ca)*dist,P.y+hgt,P.z-Math.cos(ca)*dist);
+  if(!P.onRoof&&!P.climb){for(let k=1;k<=6;k++){const t=k/6,x=P.x+(camD.x-P.x)*t,z=P.z+(camD.z-P.z)*t,y=P.y+1.5+(camD.y-P.y-1.5)*t;
+    if(inBld(x,y,z)){const tt=Math.max(0,(k-1)/6);camD.set(P.x+(camD.x-P.x)*tt,camD.y+2,P.z+(camD.z-P.z)*tt);break}}}
+  if(camSnap){camera.position.copy(camD);camSnap=false}else camera.position.lerp(camD,1-Math.exp(-dt*4.5));
+  camera.lookAt(P.x,P.y+1.4,P.z)}
+function syncMeshes(){
+  myCar.mesh.position.set(myCar.x,0,myCar.z);myCar.mesh.rotation.y=myCar.a;
+  marker.visible=!P.inCar;marker.position.set(myCar.x,4.2+Math.sin(time*3)*0.4,myCar.z);marker.rotation.y=time*2;
+  const g=person.g;g.visible=!P.inCar&&!(invuln>0&&Math.floor(time*10)%2);
+  g.position.set(P.x,P.y,P.z);g.rotation.y=P.a;
+  const sw=Math.sin(P.walk)*0.6;person.legs[0].rotation.x=sw;person.legs[1].rotation.x=-sw;person.arms[0].rotation.x=-sw;person.arms[1].rotation.x=sw;
+  sun.position.set(P.x+40,P.y+90,P.z+30);sun.target.position.set(P.x,P.y,P.z)}
+
+function update(dt){
+  time+=dt;invuln-=dt;crashCool-=dt;
+  updatePlayer(dt);jumpReq=false;
+  updateNPC(dt);updateArrest(dt);updateGranny(dt);if(state!=='play')return;
+  collisions();if(state!=='play')return;
+  updateClues(dt);
+  if(levelT>0){levelT-=dt;if(levelT<=0){levelT=-1;levelDone();return}}
+  updPrompt();updCamera(dt);syncMeshes();drawMap()}
+let last=performance.now();
+function loop(now){
+  requestAnimationFrame(loop);const dt=Math.min(0.05,(now-last)/1000);last=now;
+  if(toastT>0){toastT-=dt;if(toastT<=0)toastEl.style.opacity=0}
+  if(state==='play')update(dt);
+  else if(!started){time+=dt;updateNPC(dt);const a=time*0.08;camera.position.set(SIZE/2+Math.sin(a)*230,120,SIZE/2+Math.cos(a)*230);camera.lookAt(SIZE/2,0,SIZE/2);syncMeshes();drawMap()}
+  renderer.render(scene,camera)}
+
+/* ---------- input ---------- */
+const KM={ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right'};
+addEventListener('keydown',e=>{if(e.target&&e.target.tagName==='INPUT')return;
+  if(KM[e.code]){key[KM[e.code]]=true;e.preventDefault();return}
+  if(e.code==='Space')e.preventDefault();
+  if(e.repeat)return;
+  const m={Space:'jump',KeyE:'enter',KeyF:'climb',KeyP:'pause',KeyQ:'menu',KeyM:'map'}[e.code];if(m)act(m)});
+addEventListener('keyup',e=>{if(KM[e.code])key[KM[e.code]]=false});
+addEventListener('blur',()=>{for(const k in key)key[k]=false});
+document.querySelectorAll('[data-k]').forEach(b=>{const k=b.dataset.k;
+  const on=e=>{e.preventDefault();key[k]=true;b.classList.add('on')},off=e=>{key[k]=false;b.classList.remove('on')};
+  b.addEventListener('pointerdown',on);['pointerup','pointercancel','pointerleave'].forEach(ev=>b.addEventListener(ev,off));b.addEventListener('contextmenu',e=>e.preventDefault())});
+document.querySelectorAll('[data-a]').forEach(b=>b.addEventListener('pointerdown',e=>{e.preventDefault();act(b.dataset.a)}));
+function applyMobile(){document.body.classList.toggle('mobile',mobile);$('mobState').textContent=mobile?'ჩართულია — ეკრანზე ღილაკები':'გამორთულია'}
+$('bMob').onclick=()=>{mobile=!mobile;try{localStorage.setItem('mobilway',mobile?'1':'0')}catch(e){}applyMobile()};
+$('bPlay').onclick=()=>{if(!started){started=true;resetGame()}show('menu',false);state='play'};
+$('bRestart').onclick=()=>{resetGame();show('menu',false);state='play'};
+$('bResume').onclick=()=>act('pause');
+$('bNext').onclick=()=>{L++;show('lvl',false);setupLevel();state='play'};
+$('bAgain').onclick=()=>{show('over',false);resetGame();state='play'};
+
+const SKINS=[['წითელი',0xff2d2d],['ლურჯი',0x2f80ed],['მწვანე',0x2ecc40],['ყვითელი',0xffd23f],['ნარინჯისფერი',0xff8c1a],['იისფერი',0x9b59b6],['ვარდისფერი',0xff6fb5],['ცისფერი',0x22d3ee],['თეთრი',0xf4f4f4],['შავი',0x222222]];
+const carMat=new THREE.MeshLambertMaterial({color:0xff2d2d});myCar.mesh.children[0].material=carMat;
+let skinC=0xff2d2d;try{const v=parseInt(localStorage.getItem('carskin'),10);if(SKINS.some(s=>s[1]===v))skinC=v}catch(e){}
+function setSkin(c){skinC=c;carMat.color.setHex(c);$('skinPrev').style.setProperty('--c','#'+c.toString(16).padStart(6,'0'));document.querySelectorAll('.sw').forEach(b=>b.classList.toggle('sel',+b.dataset.c===c));try{localStorage.setItem('carskin',String(c))}catch(e){}}
+SKINS.forEach(([n,c])=>{const b=document.createElement('button');b.className='sw';b.dataset.c=c;b.title=n;b.setAttribute('aria-label',n);b.style.background='#'+c.toString(16).padStart(6,'0');b.onclick=()=>setSkin(c);$('swatches').appendChild(b)});
+setSkin(skinC);
+const PER={cap:[0xff3b30,0x2f80ed,0x2ecc40,0xffd23f,0x222222,0xf4f4f4],skin:[0xf9d9b6,0xf1c27d,0xd9a066,0xb87333,0x8d5524,0x5c3a1e],shirt:[0x2f80ed,0xff3b30,0x2ecc40,0xffd23f,0x9b59b6,0x222222],pants:[0x263238,0x2f80ed,0x5d4037,0x2ecc40,0x222222,0xf4f4f4]};
+const perMat=person.mats,perC={cap:0xff3b30,skin:0xf1c27d,shirt:0x2f80ed,pants:0x263238};
+try{const o=JSON.parse(localStorage.getItem('perlook')||'{}');for(const k in PER)if(PER[k].includes(o[k]))perC[k]=o[k]}catch(e){}
+const hx=c=>'#'+c.toString(16).padStart(6,'0');
+function setPer(k,c){perC[k]=c;perMat[k].color.setHex(c);$('perPrev').style.setProperty('--'+k,hx(c));document.querySelectorAll('.sw2[data-p="'+k+'"]').forEach(b=>b.classList.toggle('sel',+b.dataset.c===c));try{localStorage.setItem('perlook',JSON.stringify(perC))}catch(e){}}
+for(const k in PER){const box=document.querySelector('[data-part="'+k+'"]');PER[k].forEach(c=>{const b=document.createElement('button');b.className='sw2';b.dataset.p=k;b.dataset.c=c;b.style.background=hx(c);b.setAttribute('aria-label',hx(c));b.onclick=()=>setPer(k,c);box.appendChild(b)});setPer(k,perC[k])}
+$('bPer').onclick=()=>{show('menu',false);show('per',true)};
+$('bPerOk').onclick=()=>{show('per',false);show('menu',true)};
+$('bSkin').onclick=()=>{show('menu',false);show('skin',true)};
+$('bSkinOk').onclick=()=>{show('skin',false);show('menu',true)};
+function renderGuess(){
+  $('gBox').style.display=started?'block':'none';
+  $('gWord').innerHTML=word.map((ch,i)=>i<found?'<span class="got">'+ch+'</span>':'<span>?</span>').join('');
+  $('gChances').textContent='შანსები: '+guesses+' / 3';
+  const busy=!!arrest||levelT>0,off=guesses<=0||busy;
+  $('gIn').disabled=off;$('bGuessGo').disabled=off;
+  $('gMsg').textContent=busy?'ახლა გამოცნობა არ შეიძლება.':guesses<=0?'ამ ლეველზე შანსები გაგითავდა. იპოვე დარჩენილი წერილები.':''}
+function submitGuess(){
+  if(guesses<=0||arrest||levelT>0)return;const v=$('gIn').value.trim();if(!v)return;
+  if(v===word.join('')){show('menu',false);state='play';$('gIn').blur();$('gIn').value='';
+    for(const c of clues){if(!c.got){c.got=true;scene.remove(c.mesh);if(c.beacon)scene.remove(c.beacon)}}
+    hearts=Math.min(3,hearts+1);L++;setupLevel();toast('სწორია! სიტყვა „'+v+'“ იყო. +1 გული. '+levelMsg(),6);return}
+  guesses--;updHUD();$('gIn').value='';renderGuess();
+  if(guesses>0){$('gMsg').textContent='არასწორია! დარჩა '+guesses+' შანსი.';$('gIn').focus()}
+  else{show('menu',false);gameOver('სამივე გამოცნობა დახარჯე და წააგე!')}}
+$('bGuessGo').onclick=submitGuess;
+$('gIn').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();submitGuess()}});
+function toggleMap(){
+  const big=mapC.classList.contains('big');
+  if(!big){if(state!=='play'||arrest||P.climb)return;state='map';for(const k in key)key[k]=false;drawMap()}
+  else if(state==='map')state='play';
+  mapC.classList.toggle('big',!big);$('mapBack').style.display=$('mapHint').style.display=big?'none':'block'}
+mapC.addEventListener('click',toggleMap);$('mapBack').addEventListener('click',toggleMap);
+function startGranny(){
+  if(gran||granCool>0||arrest||state!=='play')return;
+  let best=null,bd=1e9;
+  for(const c of colliders){const cx=clamp(myCar.x,c.x0,c.x1),cz=clamp(myCar.z,c.z0,c.z1),d=Math.hypot(myCar.x-cx,myCar.z-cz);if(d<bd){bd=d;best={x:cx,z:cz}}}
+  if(!best)return;
+  const dx=myCar.x-best.x,dz=myCar.z-best.z,d=Math.hypot(dx,dz)||1;
+  gran={x:best.x+dx/d*0.9,z:best.z+dz/d*0.9,a:0,ph:'down',t:0,done:false,lx:dx/d,lz:dz/d};
+  granP.g.visible=true;granP.walk=0;
+  toast('ბებია კორპუსიდან ჩამოვიდა და გემუქრება!',2.5)}
+function updateGranny(dt){
+  granCool-=dt;
+  if(!gran)return;
+  gran.t+=dt;
+  const inCar=P.inCar,tx=inCar?myCar.x:P.x,tz=inCar?myCar.z:P.z,dx=tx-gran.x,dz=tz-gran.z,d=Math.hypot(dx,dz)||1;
+  if(gran.ph==='down'){if(inCar)myCar.speed=0;gran.a=Math.atan2(dx,dz);granP.arms[1].rotation.x=-2.8;if(gran.t>=0.7){gran.ph='come';gran.t=0}}
+  else if(gran.ph==='come'){
+    if(inCar)myCar.speed=0;
+    if(d>3.4){const s=Math.min(d-3.2,9*dt);gran.x+=dx/d*s;gran.z+=dz/d*s;granP.walk+=dt*16;gran.a=Math.atan2(dx,dz);granP.arms[1].rotation.x=-1.2}
+    else{gran.ph='hit';gran.t=0}
+    if(gran.t>6){gran.ph='leave';gran.t=0}
+  }else if(gran.ph==='hit'){
+    if(inCar)myCar.speed=0;
+    gran.a=Math.atan2(dx,dz);
+    granP.arms[1].rotation.x=-2.6+Math.min(gran.t,0.3)/0.3*2.8;
+    if(!gran.done&&gran.t>=0.3){gran.done=true;beats++;updHUD();flash();
+      if(beats>5){gameOver('ბებიამ 6-ჯერ გცემა და წააგე!');return}
+      toast('ბებიამ გცემა! ცემა: '+beats+' / 5',2.5)}
+    if(gran.t>0.9){gran.ph='leave';gran.t=0}
+  }else{
+    gran.x-=gran.lx*5*dt;gran.z-=gran.lz*5*dt;granP.walk+=dt*10;granP.arms[1].rotation.x=0;
+    if(gran.t>1.3){gran=null;granP.g.visible=false;granCool=2.5;return}
+  }
+  const fall=gran.ph==='down'?6*(1-Math.pow(Math.min(1,gran.t/0.7),2)):0;granP.g.position.set(gran.x,groundY(gran.x,gran.z)+fall,gran.z);granP.g.rotation.y=gran.a;
+  const sw=Math.sin(granP.walk)*0.6;granP.legs[0].rotation.x=sw;granP.legs[1].rotation.x=-sw;granP.arms[0].rotation.x=gran.ph==='down'?-2.8:-sw}
+applyMobile();resetGame();toastEl.style.opacity=0;toastT=0;
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
